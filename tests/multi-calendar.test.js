@@ -39,7 +39,7 @@ Request.prototype.send = function() {
   this.onreadystatechange();
 };
 const context = {
-  localStorage: settings, XMLHttpRequest: Request, PROXY_URL: 'https://example.test/proxy',
+  localStorage: settings, XMLHttpRequest: Request, DEFAULT_PROXY_URL: 'https://example.test/proxy',
   syncBusy:false, pendingRefresh:false, MAX_EVENTS:48,
   Pebble:{getActiveWatchInfo:function(){return {platform:'emery'};},sendAppMessage:function(payload){statuses.push(payload.SYNC_STATUS);}},
   sendEventByteArray:function(events,start,done){transmitted.push(events);done(true);},
@@ -58,6 +58,8 @@ values.user_ical_color_2 = '6';
 assert.equal(context.getCalendarSources()[0].color,4);
 context.fetchIcal();
 assert.equal(requests.length,2);
+// No custom proxy stored: requests go through getProxyUrl() to the default.
+assert.equal(requests[0],'https://example.test/proxy?url='+encodeURIComponent('https://example.test/one'));
 assert.equal(transmitted.length,1);
 assert.deepEqual(Array.from(transmitted[0],e=>e.title),['Un','Deux','Trois']);
 assert.equal(context.syncBusy,false);

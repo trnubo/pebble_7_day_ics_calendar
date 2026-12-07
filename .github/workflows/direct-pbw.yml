@@ -9,6 +9,7 @@ on:
       - 'resources/**'
       - 'images/**'
       - 'wscript'
+      - 'tools/**'
       - '.github/workflows/direct-pbw.yml'
 permissions:
   contents: write
@@ -33,6 +34,15 @@ jobs:
         run: |
           node -e "const p=require('./package.json');if(p.pebble.projectType!=='native'||p.pebble.sdkVersion!=='3')process.exit(1)"
           node --check src/pkjs/index.js
+      - name: Run regression tests
+        run: npm test
+      - name: Add extra proxy domains
+        # Optional, and only if package.json restricts Internet to a domain
+        # list: set the repository variable PROXY_EXTRA_DOMAINS (comma
+        # separated) to allow custom proxies on other domains in this build.
+        env:
+          PROXY_EXTRA_DOMAINS: ${{ vars.PROXY_EXTRA_DOMAINS }}
+        run: node tools/add-proxy-domains.js
       - name: Install firmware-compatible Pebble SDK
         run: |
           uv tool install pebble-tool

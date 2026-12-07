@@ -1,3 +1,5 @@
+var DEFAULT_PROXY_URL = require('./defaults').DEFAULT_PROXY_URL;
+
 module.exports = [
   {
     "type": "heading",
@@ -25,7 +27,7 @@ module.exports = [
         "messageKey": "ICAL_URL",
         "label": "Calendar 1 ICS URL",
         "attributes": {
-          "placeholder": "https://calendar.google.com/...",
+          "placeholder": "https://calendar.example.com/feed.ics",
           "type": "url"
         }
       },
@@ -66,7 +68,7 @@ module.exports = [
         "messageKey": "ICAL_URL_2",
         "label": "Calendar 2 ICS URL (optional)",
         "attributes": {
-          "placeholder": "https://calendar.google.com/...",
+          "placeholder": "https://calendar.example.com/feed.ics",
           "type": "url"
         }
       },
@@ -107,7 +109,7 @@ module.exports = [
         "messageKey": "ICAL_URL_3",
         "label": "Calendar 3 ICS URL (optional)",
         "attributes": {
-          "placeholder": "https://calendar.google.com/...",
+          "placeholder": "https://calendar.example.com/feed.ics",
           "type": "url"
         }
       },
@@ -182,6 +184,14 @@ module.exports = [
       }
     ]
   },
+  {type: 'section', items: [
+    {type: 'heading', defaultValue: 'Advanced'},
+    {type: 'input', messageKey: 'PROXY_URL', label: 'Proxy URL',
+      description: 'Leave blank to use the built-in server. Must be https:// and return events ' +
+        'in this app\'s JSON format. A proxy on another domain may be blocked unless that ' +
+        'domain was added to the app when it was built.',
+      attributes: {placeholder: DEFAULT_PROXY_URL, type: 'url'}}
+  ]},
   {
     "type": "submit",
     "defaultValue": "Save Settings"

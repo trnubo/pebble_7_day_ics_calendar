@@ -19,10 +19,12 @@ var syncBusy = false;
 // Pebble 'ready' and the watch's initial sync ping often overlap.
 // How many bytes a single CalendarEvent struct takes up in C (8 bytes for time + 56 bytes for title = 64)
 var BYTES_PER_EVENT = 65; 
-// How many minutes the phone will wait before bothering Google for a fresh update
+// How many minutes the phone will wait before asking the proxy for a fresh update
 var CACHE_MINUTES = 30;
-// The URL of your deployed Google Apps Script (The Proxy)
-var PROXY_URL = 'https://script.google.com/macros/s/AKfycbx1jdy_MFdaIuR6OwV9SvaXv7_EZWHBQboY8XjLEO2xFOkAEfefh87OWKBRIzXEeuM5tg/exec';
+// Built-in calendar server; a custom one can be set in Settings > Advanced.
+var DEFAULT_PROXY_URL = require('./defaults').DEFAULT_PROXY_URL;
+// A permission query that never settles must not leave syncBusy stuck.
+var PERMISSION_QUERY_TIMEOUT_MS = 5000;
 var latestEvents = [];
 
 // Encode titles as UTF-8 without splitting a multi-byte character.
@@ -89,6 +91,83 @@ function getCalendarSources() {
   return sources;
 }
 
+// --- Proxy selection ---
+
+// Absolute https:// URL with a host and no fragment (a fragment would swallow
+// the appended ?url= parameter). PKJS has no reliable URL class, so use a regex.
+var PROXY_URL_PATTERN = /^https:\/\/([^\/?#\s]+)([\/?][^\s#]*)?$/i;
+
+// Returns the bare host name (no credentials, no port) or '' if invalid.
+// Only the host is ever logged: the full URL may carry an access token.
+function proxyHost(value) {
+  var match = PROXY_URL_PATTERN.exec(String(value === null || value === undefined ? '' : value).trim());
+  if (!match) return '';
+  var host = match[1].replace(/^.*@/, '').replace(/:\d*$/, '').toLowerCase();
+  return /^([a-z0-9-]+(\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/.test(host) ? host : '';
+}
+
+function isValidProxyUrl(value) {
+  return proxyHost(value) !== '';
+}
+
+function getProxyUrl() {
+  var value = (localStorage.getItem('user_proxy_url') || '').trim();
+  return isValidProxyUrl(value) ? value : DEFAULT_PROXY_URL;
+}
+
+function isCustomProxy(proxyUrl) {
+  return proxyUrl !== DEFAULT_PROXY_URL;
+}
+
+function buildProxyRequestUrl(base, icsUrl) {
+  var last = base.charAt(base.length - 1);
+  var separator = base.indexOf('?') < 0 ? '?' : (last === '?' || last === '&') ? '' : '&';
+  return base + separator + 'url=' + encodeURIComponent(icsUrl);
+}
+
+// Calls back with false only when the platform reports the proxy's Internet
+// permission as denied. A missing API, an error or an unexpected answer means
+// "try the request anyway". query() may return a promise or a plain value.
+function checkProxyPermission(host, callback) {
+  var settled = false;
+  var timer = null;
+  function settle(state) {
+    if (settled) return;
+    settled = true;
+    if (timer !== null) clearTimeout(timer);
+    console.log('JS: Permission Internet/' + host + ': ' + state);
+    callback(String(state).toLowerCase() !== 'denied');
+  }
+  var permissions = typeof Pebble !== 'undefined' && Pebble.permissions;
+  if (!permissions || typeof permissions.query !== 'function') return settle('unknown');
+  try {
+    var result = permissions.query('Internet/' + host);
+    if (result && typeof result.then === 'function') {
+      timer = setTimeout(function() { settle('unknown'); }, PERMISSION_QUERY_TIMEOUT_MS);
+      result.then(settle, function() { settle('unknown'); });
+    } else {
+      settle(result);
+    }
+  } catch (e) {
+    settle('unknown');
+  }
+}
+
+// Validates and stores the Advanced > Proxy URL setting.
+// Returns 'unchanged', 'changed' or 'invalid'.
+function saveProxySetting(rawValue) {
+  var previous = localStorage.getItem('user_proxy_url') || '';
+  var value = String(rawValue === null || rawValue === undefined ? '' : rawValue).trim();
+  if (value && !isValidProxyUrl(value)) return 'invalid';
+  if (value === previous) return 'unchanged';
+  if (value) localStorage.setItem('user_proxy_url', value);
+  else localStorage.removeItem('user_proxy_url');
+  // Cached events came from the old proxy; don't show them as stale data
+  // from the new one.
+  localStorage.removeItem('calendar_feed_cache');
+  return 'changed';
+}
+
 // VALUE=DATE is a calendar date, not midnight in the user's timezone.
 // Some ICS proxies encode a date-only 00:00 as a UTC timestamp. Rebase
 // that UTC date onto the device's local midnight (including DST boundaries).
@@ -116,20 +195,30 @@ function normalizeAllDayEvent(ev) {
   return ev;
 }
 
-function fetchOneCalendar(url, callback) {
-  var req = new XMLHttpRequest();
+// callback(err, events, noResponse): noResponse is true when the request got
+// no HTTP status at all or was refused with NotAllowedError, which is how a
+// blocked (undeclared or denied) proxy domain shows up.
+function fetchOneCalendar(proxyUrl, url, callback) {
+  var req;
   var finished = false;
-  function finish(err, events) {
+  function finish(err, events, noResponse) {
     if (finished) return;
     finished = true;
-    callback(err, events);
+    callback(err, events, !!noResponse);
   }
-  req.open('GET', PROXY_URL + '?url=' + encodeURIComponent(url), true);
+  try {
+    req = new XMLHttpRequest();
+    req.open('GET', buildProxyRequestUrl(proxyUrl, url), true);
+  } catch (e) {
+    return finish('Request failed: ' + (e && e.name || 'error'), undefined,
+      !!(e && e.name === 'NotAllowedError'));
+  }
   req.timeout = 15000;
   req.onreadystatechange = function() {
     if (req.readyState !== 4 || finished) return;
     if (req.status === 0) {
-      return finish('No HTTP response (network, redirect, authentication, or CORS)');
+      return finish('No HTTP response (network, redirect, authentication, CORS, or blocked domain)',
+        undefined, true);
     }
     if (req.status !== 200) return finish('HTTP ' + req.status);
     try {
@@ -156,7 +245,11 @@ function fetchOneCalendar(url, callback) {
   };
   req.onerror = function() { finish('Network error / response blocked'); };
   req.ontimeout = function() { finish('Request timeout'); };
-  try { req.send(null); } catch (e) { finish('Request failed'); }
+  try { req.send(null); }
+  catch (e) {
+    finish('Request failed: ' + (e && e.name || 'error'), undefined,
+      !!(e && e.name === 'NotAllowedError'));
+  }
 }
 
 // Refresh feeds independently and keep the last good data for a timed-out feed.
@@ -173,6 +266,14 @@ function fetchIcal() {
   try { cache = JSON.parse(localStorage.getItem('calendar_feed_cache') || '{}') || {}; }
   catch (e) { cache = {}; }
   var nextCache = {};
+  var proxyUrl = getProxyUrl();
+  var host = proxyHost(proxyUrl);
+  var custom = isCustomProxy(proxyUrl);
+  // Set when the platform says the proxy domain is denied, so no request is made.
+  var proxyDenied = false;
+  // Set when a custom proxy looks blocked (status 0 / NotAllowedError).
+  var proxyBlocked = false;
+  console.log('JS: Using proxy host ' + host + ' (' + (custom ? 'custom' : 'default') + ')');
 
   function finishSync(status) {
     if (status) Pebble.sendAppMessage({SYNC_STATUS: status}, function(){}, function(){});
@@ -184,7 +285,8 @@ function fetchIcal() {
       try { localStorage.setItem('calendar_feed_cache', JSON.stringify(nextCache)); }
       catch (e) { console.log('JS: Unable to save feed cache'); }
       if (!succeeded) {
-        finishSync('error');
+        // The watch keeps its last good snapshot; only the status changes.
+        finishSync(proxyDenied || proxyBlocked ? 'Proxy not permitted' : 'error');
         return;
       }
       all.sort(function(a, b) { return Number(a.timestampMs) - Number(b.timestampMs); });
@@ -199,9 +301,13 @@ function fetchIcal() {
     }
     var feedNumber = ++index;
     var source = urls[feedNumber - 1];
-    fetchOneCalendar(source.url, function(err, events) {
+    var fetchFeed = proxyDenied ?
+      function(proxy, url, callback) { callback('Proxy not permitted'); } :
+      fetchOneCalendar;
+    fetchFeed(proxyUrl, source.url, function(err, events, noResponse) {
       if (err) {
         failed.push(feedNumber);
+        if (custom && noResponse) proxyBlocked = true;
         console.log('JS: Calendar ' + feedNumber + ' failed: ' + err);
         events = Array.isArray(cache[source.url]) ? cache[source.url] : [];
       } else {
@@ -224,7 +330,13 @@ function fetchIcal() {
       next();
     });
   }
-  next();
+  checkProxyPermission(host, function(permitted) {
+    if (!permitted) {
+      proxyDenied = true;
+      console.log('JS: Proxy host ' + host + ' not permitted');
+    }
+    next();
+  });
 }
 
 /**
@@ -404,7 +516,10 @@ Pebble.addEventListener('showConfiguration', function() {
   var font = localStorage.getItem('ics_font_mode');
   if (mode !== null) prefs.THEME_MODE = mode;
   if (font !== null) prefs.FONT_SIZE = font;
-  if (Object.keys(prefs).length) clay.setSettings(prefs);
+  // Show the proxy that is actually in effect, so a rejected entry doesn't
+  // reappear as if it had been saved.
+  prefs.PROXY_URL = localStorage.getItem('user_proxy_url') || '';
+  clay.setSettings(prefs);
   // Generate and open the Clay settings HTML page
   Pebble.openURL(clay.generateUrl()); 
 });
@@ -427,6 +542,14 @@ Pebble.addEventListener('webviewclosed', function(e) {
     var selectedColor = parseInt(dict[messageKeys['ICAL_COLOR_' + c]], 10);
     if (selectedColor >= 1 && selectedColor <= 6) {
       localStorage.setItem('user_ical_color_' + c, String(selectedColor));
+    }
+  }
+  // The proxy URL stays on the phone: it may contain a token and the watch
+  // doesn't need it.
+  if (dict[messageKeys.PROXY_URL] !== undefined) {
+    if (saveProxySetting(dict[messageKeys.PROXY_URL]) === 'invalid') {
+      console.log('JS: Ignoring invalid proxy URL');
+      Pebble.sendAppMessage({SYNC_STATUS: 'Bad proxy URL'}, function(){}, function(){});
     }
   }
   // Avoid sending long, private ICS URLs through AppMessage.
