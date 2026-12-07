@@ -184,8 +184,6 @@ module.exports = [
   },
   {type: 'section', items: [
     {type: 'heading', defaultValue: 'Advanced'},
-    // Collapsed by src/pkjs/custom-clay.js; visible if that script can't run.
-    {type: 'button', id: 'advanced-toggle', defaultValue: 'Show advanced settings'},
     {type: 'input', messageKey: 'PROXY_URL', label: 'Proxy URL',
       description: 'Leave blank to use the original 7day ICS Calendar proxy (Google Apps Script), ' +
         'which receives your calendar URLs. A custom proxy must be https:// and return events ' +

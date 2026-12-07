@@ -32,7 +32,7 @@ Each event is an object such as:
 
 **Default server.** With Settings > Advanced > Proxy URL left blank, the app uses the original upstream Google Apps Script proxy (`DEFAULT_PROXY_URL` in [`src/pkjs/defaults.js`](src/pkjs/defaults.js)), exactly like the original app. That proxy receives your ICS URLs.
 
-**Custom proxy.** The Advanced section is collapsed by default: tap **Show advanced settings**. It opens automatically when a custom proxy is already set. Enter an `https://` URL under Proxy URL. Invalid values (not `https://`, no host, or containing a `#fragment`) are rejected, the previous value is kept, and the watch shows `Bad proxy URL`. Changing the proxy clears the cached events so data from the old server isn't shown as stale data from the new one.
+**Custom proxy.** Enter an `https://` URL under Settings > Advanced > Proxy URL. Invalid values (not `https://`, no host, or containing a `#fragment`) are rejected, the previous value is kept, and the watch shows `Bad proxy URL`. Changing the proxy clears the cached events so data from the old server isn't shown as stale data from the new one.
 
 ### Permissions
 
@@ -50,7 +50,7 @@ The phone logs (`pebble logs`) include one `JS: Using proxy host <host> (default
 
 ## Testing and building
 
-Run `npm test` for UTF-8, multiple-calendar, all-day, Auto theme, proxy/settings and settings-page checks. The [PBW workflow](.github/workflows/direct-pbw.yml) runs the tests and builds the native Pebble app. `package.json` is authoritative for the release number and supported platforms (Aplite, Basalt, Chalk, Diorite, Emery).
+Run `npm test` for UTF-8, multiple-calendar, all-day, Auto theme, and proxy/settings checks. The [PBW workflow](.github/workflows/direct-pbw.yml) runs the tests and builds the native Pebble app. `package.json` is authoritative for the release number and supported platforms (Aplite, Basalt, Chalk, Diorite, Emery).
 
 ## Support
 

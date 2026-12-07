@@ -71,6 +71,6 @@
   },
   "version": "1.10.0",
   "scripts": {
-    "test": "node tests/utf8.test.js && node tests/multi-calendar.test.js && node tests/all-day.test.js && node tests/auto-theme.test.js && node tests/proxy.test.js && node tests/custom-clay.test.js"
+    "test": "node tests/utf8.test.js && node tests/multi-calendar.test.js && node tests/all-day.test.js && node tests/auto-theme.test.js && node tests/proxy.test.js"
   }
 }

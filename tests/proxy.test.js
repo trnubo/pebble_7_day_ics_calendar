@@ -33,7 +33,6 @@ function load(options) {
     'pebble-clay': Clay,
     './config': [],
     './defaults': {DEFAULT_PROXY_URL},
-    './custom-clay': function() {},
     'message_keys': messageKeys,
     './theme-weather': {create: () => ({setAuto() {}})}
   };
