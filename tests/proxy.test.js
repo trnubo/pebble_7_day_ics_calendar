@@ -33,6 +33,7 @@ function load(options) {
     'pebble-clay': Clay,
     './config': [],
     './defaults': {DEFAULT_PROXY_URL},
+    './custom-clay': function() {},
     'message_keys': messageKeys,
     './theme-weather': {create: () => ({setAuto() {}})}
   };
@@ -117,9 +118,8 @@ const ics = 'https://cal.example.org/a b/feed.ics?x=1&y=2#frag';
   if (domains) {
     assert(domains.some(d => host === d || host.endsWith('.' + d)),
       'default proxy host ' + host + ' is not in Internet domains ' + domains);
-    assert(!domains.some(d => /google/i.test(d)), 'no Google domains');
   }
-  assert(!/script\.google/.test(source), 'no Apps Script URL in index.js');
+  assert.equal(host, 'script.google.com', 'blank proxy falls back to the original Apps Script');
 }
 
 // 3. Saving settings

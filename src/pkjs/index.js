@@ -8,7 +8,8 @@ var messageKeys = require('message_keys');
 
 // Initialize Clay. 'autoHandleEvents: false' tells Clay that we want to manually 
 // handle what happens when the user clicks "Save", rather than letting Clay do it blindly.
-var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
+// custom-clay.js collapses the Advanced section on the settings page.
+var clay = new Clay(clayConfig, require('./custom-clay'), { autoHandleEvents: false });
 
 // --- Configuration Constants ---
 // How many events we send to the watch in a single Bluetooth packet

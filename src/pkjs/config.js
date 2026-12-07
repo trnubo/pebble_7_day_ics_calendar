@@ -1,5 +1,3 @@
-var DEFAULT_PROXY_URL = require('./defaults').DEFAULT_PROXY_URL;
-
 module.exports = [
   {
     "type": "heading",
@@ -186,11 +184,13 @@ module.exports = [
   },
   {type: 'section', items: [
     {type: 'heading', defaultValue: 'Advanced'},
+    // Collapsed by src/pkjs/custom-clay.js; visible if that script can't run.
+    {type: 'button', id: 'advanced-toggle', defaultValue: 'Show advanced settings'},
     {type: 'input', messageKey: 'PROXY_URL', label: 'Proxy URL',
-      description: 'Leave blank to use the built-in server. Must be https:// and return events ' +
-        'in this app\'s JSON format. A proxy on another domain may be blocked unless that ' +
-        'domain was added to the app when it was built.',
-      attributes: {placeholder: DEFAULT_PROXY_URL, type: 'url'}}
+      description: 'Leave blank to use the original 7day ICS Calendar proxy (Google Apps Script), ' +
+        'which receives your calendar URLs. A custom proxy must be https:// and return events ' +
+        'in this app\'s JSON format.',
+      attributes: {placeholder: 'Blank: original Google proxy', type: 'url'}}
   ]},
   {
     "type": "submit",
